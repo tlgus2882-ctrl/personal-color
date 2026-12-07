@@ -13,3 +13,10 @@ outputs/
 weights/
 *.pt
 *.pth
+
+# 개인정보: 직접 찍은 얼굴 부위 사진과 거기서 나온 파일
+testdata/
+Testdata/
+real_test/
+real_seen*.jpg
+real_test_results.csv
