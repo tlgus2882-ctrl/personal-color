@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="ko"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>얼굴 부위 분류</title>
+<style>
+body{font-family:system-ui,sans-serif;max-width:480px;margin:24px auto;padding:0 16px;text-align:center}
+img{max-width:100%;border-radius:8px;margin:12px 0}
+.row{display:flex;align-items:center;gap:8px;margin:6px 0;text-align:left}
+.row span:first-child{width:72px}.bar{height:16px;background:#2a7de1;border-radius:4px}
+.err{color:#c0392b}
+table{width:100%;margin-top:32px;border-collapse:collapse;text-align:left;font-size:14px}
+caption{font-weight:600;text-align:left;margin-bottom:6px}
+th,td{border-top:1px solid #ddd;padding:6px 4px;vertical-align:top}th{white-space:nowrap;color:#555}
+</style></head><body>
+<h2>얼굴 부위 분류</h2>
+<p>부위를 가까이 찍은 사진을 올려주세요</p>
+<input type="file" id="f" accept="image/*">
+<div><img id="p" hidden></div>
+<div id="out"></div>
+<!-- shortcut: best.pt 기준 고정 문구, --ckpt 로 다른 모델을 띄우면 같이 고칠 것 -->
+<table>
+<caption>모델 정보</caption>
+<tr><th>모델</th><td>ResNet18 (출력층을 7개 클래스로 교체)</td></tr>
+<tr><th>시작 가중치</th><td>ImageNet 사전학습 (IMAGENET1K_V1)</td></tr>
+<tr><th>학습 범위</th><td>전체 층 미세조정 (finetune)</td></tr>
+<tr><th>사용 가중치</th><td>best.pt (위 설정으로 직접 학습한 것)</td></tr>
+<tr><th>학습 설정</th><td>Adam, 학습률 fc 3e-4 / 백본 3e-5, 10 epoch, 배치 64</td></tr>
+<tr><th>데이터</th><td>CelebAMask-HQ 부위 크롭 + STL-10 (not_face)</td></tr>
+<tr><th>클래스</th><td>eye, eyebrow, nose, mouth, ear, hair, not_face</td></tr>
+<tr><th>test 정확도</th><td>98.3% (CelebAMask-HQ 기준, 직접 찍은 사진은 더 낮음)</td></tr>
+</table>
+<script>
+const f=document.getElementById('f'),p=document.getElementById('p'),out=document.getElementById('out');
+f.onchange=async()=>{
+  const file=f.files[0]; if(!file) return;
+  p.src=URL.createObjectURL(file); p.hidden=false; out.textContent='분석 중...';
+  try{
+    const r=await fetch('/predict',{method:'POST',body:file});
+    const j=await r.json();
+    if(!r.ok){out.innerHTML='<p class="err"></p>';out.firstChild.textContent=j.error;return;}
+    out.innerHTML='';
+    for(const t of j){
+      const row=document.createElement('div');row.className='row';
+      const name=document.createElement('span');name.textContent=t.label;
+      const bar=document.createElement('span');bar.className='bar';bar.style.width=Math.round(t.prob*220)+'px';
+      const pct=document.createElement('span');pct.textContent=(t.prob*100).toFixed(1)+'%';
+      row.append(name,bar,pct);out.append(row);
+    }
+  }catch(e){out.innerHTML='<p class="err">서버에 연결할 수 없습니다</p>';}
+};
+</script></body></html>
