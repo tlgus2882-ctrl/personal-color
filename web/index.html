@@ -7,6 +7,11 @@ img{max-width:100%;border-radius:8px;margin:12px 0}
 .row{display:flex;align-items:center;gap:8px;margin:6px 0;text-align:left}
 .row span:first-child{width:72px}.bar{height:16px;background:#2a7de1;border-radius:4px}
 .err{color:#c0392b}
+button{font-size:16px;padding:8px 16px;margin-top:12px}
+#cam{position:relative;margin:12px auto;aspect-ratio:1}
+#cam[hidden]{display:none}
+#v{width:100%;height:100%;object-fit:cover;border-radius:8px;transform:scaleX(-1)}
+#guide{position:absolute;inset:25%;border:3px solid #fff;box-shadow:0 0 0 2px #2a7de1;pointer-events:none}
 table{width:100%;margin-top:32px;border-collapse:collapse;text-align:left;font-size:14px}
 caption{font-weight:600;text-align:left;margin-bottom:6px}
 th,td{border-top:1px solid #ddd;padding:6px 4px;vertical-align:top}th{white-space:nowrap;color:#555}
@@ -14,6 +19,9 @@ th,td{border-top:1px solid #ddd;padding:6px 4px;vertical-align:top}th{white-spac
 <h2>얼굴 부위 분류</h2>
 <p>부위를 가까이 찍은 사진을 올려주세요</p>
 <input type="file" id="f" accept="image/*">
+<div><button type="button" id="wb">웹캠 켜기</button></div>
+<div id="cam" hidden><video id="v" autoplay muted playsinline aria-label="웹캠 화면"></video><div id="guide"></div></div>
+<p id="hint" hidden>네모 안에 부위 하나가 꽉 차게 맞춰주세요</p>
 <div><img id="p" hidden></div>
 <div id="out"></div>
 <!-- shortcut: best.pt 기준 고정 문구, --ckpt 로 다른 모델을 띄우면 같이 고칠 것 -->
@@ -29,14 +37,19 @@ th,td{border-top:1px solid #ddd;padding:6px 4px;vertical-align:top}th{white-spac
 <tr><th>test 정확도</th><td>98.3% (CelebAMask-HQ 기준, 직접 찍은 사진은 더 낮음)</td></tr>
 </table>
 <script>
-const f=document.getElementById('f'),p=document.getElementById('p'),out=document.getElementById('out');
-f.onchange=async()=>{
-  const file=f.files[0]; if(!file) return;
-  p.src=URL.createObjectURL(file); p.hidden=false; out.textContent='분석 중...';
+const $=id=>document.getElementById(id);
+const f=$('f'),p=$('p'),out=$('out'),wb=$('wb'),v=$('v');
+let stream=null,latest=0;  // latest: 늦게 도착한 이전 요청의 결과를 버리기 위한 번호
+
+function showError(msg){out.innerHTML='<p class="err"></p>';out.firstChild.textContent=msg;}
+
+async function classify(blob){
+  const id=++latest;
   try{
-    const r=await fetch('/predict',{method:'POST',body:file});
+    const r=await fetch('/predict',{method:'POST',body:blob});
     const j=await r.json();
-    if(!r.ok){out.innerHTML='<p class="err"></p>';out.firstChild.textContent=j.error;return;}
+    if(id!==latest) return;
+    if(!r.ok) return showError(j.error);
     out.innerHTML='';
     for(const t of j){
       const row=document.createElement('div');row.className='row';
@@ -45,6 +58,49 @@ f.onchange=async()=>{
       const pct=document.createElement('span');pct.textContent=(t.prob*100).toFixed(1)+'%';
       row.append(name,bar,pct);out.append(row);
     }
-  }catch(e){out.innerHTML='<p class="err">서버에 연결할 수 없습니다</p>';}
+  }catch(e){if(id===latest) showError('서버에 연결할 수 없습니다');}
+}
+
+function stopCam(){
+  if(!stream) return;
+  stream.getTracks().forEach(t=>t.stop());
+  stream=null;latest++;
+  $('cam').hidden=$('hint').hidden=true;wb.textContent='웹캠 켜기';out.innerHTML='';
+}
+
+// 화면의 네모(정사각 미리보기의 가운데 50%)와 같은 영역만 잘라 보낸다
+async function loop(mine){
+  const c=document.createElement('canvas');c.width=c.height=256;
+  while(stream===mine){
+    const side=Math.min(v.videoWidth,v.videoHeight)*0.5;
+    if(side){
+      c.getContext('2d').drawImage(v,(v.videoWidth-side)/2,(v.videoHeight-side)/2,side,side,0,0,256,256);
+      const blob=await new Promise(done=>c.toBlob(done,'image/jpeg',0.92));
+      if(stream!==mine) return;
+      await classify(blob);
+    }
+    await new Promise(done=>setTimeout(done,500));
+  }
+}
+
+wb.onclick=async()=>{
+  if(stream) return stopCam();
+  if(!navigator.mediaDevices) return showError('웹캠은 이 컴퓨터의 http://localhost 에서만 됩니다. 휴대폰은 사진 업로드를 써주세요.');
+  wb.disabled=true;
+  try{
+    stream=await navigator.mediaDevices.getUserMedia({video:{width:{ideal:1280},height:{ideal:720}}});
+    v.srcObject=stream;
+    p.hidden=true;f.value='';out.innerHTML='';
+    $('cam').hidden=$('hint').hidden=false;wb.textContent='웹캠 끄기';
+    loop(stream);
+  }catch(e){showError('카메라를 켤 수 없습니다 (브라우저의 카메라 권한을 확인해주세요)');}
+  wb.disabled=false;
+};
+
+f.onchange=()=>{
+  const file=f.files[0]; if(!file) return;
+  stopCam();
+  p.src=URL.createObjectURL(file); p.hidden=false; out.textContent='분석 중...';
+  classify(file);
 };
 </script></body></html>
