@@ -16,7 +16,7 @@
 1. identity 파일이 없어 **사진 단위로 분할**: 같은 사람이 train/test에 섞였을 수 있어 test 정확도가 낙관적일 수 있음
 2. 데이터: 비상업 연구용 CelebAMask-HQ, 제3자 Kaggle 미러(ipythonx/celebamaskhq) 사용, 공식 원본과의 일치는 검증 못 함
 3. 튜닝은 3가지(SGD 1e-3, SGD 3e-3, Adam 3e-4)만 비교
-4. 실제 사진 평가: 4명 61장, top-1 47/61(0.770), top-3 58/61. 오차 약 ±11%p, not_face 사진 없음, 1번 사람 라벨은 직접 붙임, 최종 모델만 평가함
+4. 실제 사진 평가: 4명 61장, top-1 47/61(0.770), top-3 58/61. 오차 약 ±11%p, not_face 사진 없음, 1번 사람 라벨은 직접 붙임, 세 모델 비교는 아래 표
 5. 증강 on/off 비교 안 함
 6. not_face는 부위·skin 5% 미만 창 + STL-10: 오답 그림에서 not_face가 eyebrow/nose로 틀린 조각은 피부가 섞인 것으로 보여 일부 라벨 노이즈 있음. hair와 어두운 배경도 경계가 모호
 7. 조각 여백을 15~40%에서 5~20%로 줄임 (눈썹 조각에 눈, 코 조각에 눈·입이 많이 들어와서)
@@ -24,3 +24,12 @@
 ## 그림 (Drive face_part/figs/)
 curves_val.png(세 조건 val 정확도, feature는 BN 고정), confusion.png, wrong.png, demo.png, 그리고 face_part/sample_grid.png
 (figs/curves.png는 옛 feature 곡선이라 발표에 쓰지 않음)
+
+## 실제 사진 모델별 정확도 (4명 61장)
+| 조건 | CelebA test | 실제 사진 | 차이 |
+|---|---|---|---|
+| scratch | 0.956 | 0.656 (40/61) | −30.0%p |
+| feature (BN 고정) | 0.921 | 0.689 (42/61) | −23.2%p |
+| finetune SGD 1e-3 | 0.970 | 0.787 (48/61) | −18.3%p |
+| 최종 finetune Adam | 0.983 | 0.770 (47/61) | −21.3%p |
+사전학습 모델이 scratch보다 높다. finetune 두 모델의 차이는 1장이라 오차 안(±11%p). 모델 선택은 val 기준이라 실제 사진으로 바꾸지 않음.
