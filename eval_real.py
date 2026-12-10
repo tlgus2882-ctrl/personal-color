@@ -7,13 +7,17 @@ from fp.evaluate import top3, center_square, load_real_test, person_of
 
 L1 = "eye nose mouth eyebrow eyebrow eyebrow nose mouth eye eye ear ear nose ear hair hair nose".split()
 K = {"머리": "hair", "정수리": "hair", "귀": "ear", "눈썹": "eyebrow", "눈": "eye", "입": "mouth", "코": "nose"}
+import unicodedata
+KF = {"귀": "ear", "눈": "eye", "눈썹": "eyebrow", "머리카락": "hair", "입": "mouth", "코": "nose", "아님": "not_face"}
 items = []
 for i, f in enumerate(sorted(glob.glob("testdata/1/*.jpeg"))):
     items.append((1, f, L1[i]))
 for f in sorted(glob.glob("testdata/2/*.jpg")):
-    import unicodedata
     n = unicodedata.normalize("NFC", os.path.basename(f))
     items.append((2, f, next(v for k, v in K.items() if k in n)))
+for p in (3, 4):  # 사람 3번부터는 사용자가 클래스 폴더로 분류해서 줌: testdata/<사람>/<한글 클래스>/*.jpeg
+    for f in sorted(glob.glob(f"testdata/{p}/*/*.jpeg")):
+        items.append((p, f, KF[unicodedata.normalize("NFC", os.path.basename(os.path.dirname(f)))]))
 
 model = load_model("best.pt")
 n, rows, thumbs = Counter(), [], []
@@ -33,13 +37,13 @@ assert all(person_of(r[0]) == r[2] for r in rows)
 def acc(rs, k=1):
     return f"{sum(r[3] in r[6].split()[:k] for r in rs)}/{len(rs)}"
 print("all top1", acc(rows), "top3", acc(rows, 3))
-for p in (1, 2): print("p", p, acc([r for r in rows if r[2] == p]))
+for p in sorted({r[2] for r in rows}): print("p", p, acc([r for r in rows if r[2] == p]))
 for c in sorted({r[3] for r in rows}): print(c, acc([r for r in rows if r[3] == c]))
 kept = [r for r in rows if r[5] >= 0.9]; print("thr .9 answered", len(kept), "acc", acc(kept))
 for i, r in enumerate(rows): print(i + 1, r[2], r[3], r[4], r[5], r[6], "" if r[3] == r[4] else "X")
 
 # what the model sees, for checking cut-off parts
-for p in (1, 2):
+for p in sorted({r[2] for r in rows}):
     rs = [r for r in rows if r[2] == p]
     sh = Image.new("RGB", (6 * 160, ((len(rs) + 5) // 6) * 176), "white"); d = ImageDraw.Draw(sh)
     for i, r in enumerate(rs):
